@@ -64,6 +64,8 @@ export class AssistantGateway implements OnGatewayDisconnect {
 
     let buffer = '';
     let started = false;
+    const t0 = performance.now();
+    let firstVisibleMs = 0;
     try {
       for await (const chunk of stream.textStream) {
         buffer += chunk;
@@ -71,6 +73,7 @@ export class AssistantGateway implements OnGatewayDisconnect {
           if (buffer.length < 4) continue; // wait to see whether it is SKIP
           if (buffer.startsWith('SKIP')) continue; // drain; it is only a token or two
           started = true;
+          firstVisibleMs = performance.now() - t0;
           this.send(client, 'start', { question });
           this.send(client, 'delta', { text: buffer });
         } else {
@@ -93,7 +96,15 @@ export class AssistantGateway implements OnGatewayDisconnect {
       this.send(client, 'delta', { text: buffer });
       started = true;
     }
-    if (!started) return this.send(client, 'skip', {});
+    if (!started) {
+      this.logger.log(`skip after ${Math.round(performance.now() - t0)} ms`);
+      return this.send(client, 'skip', {});
+    }
+    // Time people wait: until the first words show, and until the answer is complete.
+    this.logger.log(
+      `answer: first words ${Math.round(firstVisibleMs || performance.now() - t0)} ms, ` +
+        `done ${Math.round(performance.now() - t0)} ms, ${buffer.length} chars`,
+    );
 
     session.history.push(
       { role: 'user', content: question },

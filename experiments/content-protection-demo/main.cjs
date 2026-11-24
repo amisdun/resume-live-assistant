@@ -10,6 +10,7 @@ app.whenReady().then(() => {
     title: 'Content protection demo',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
+  win.setContentProtection(true); // on from the start; the button toggles it
   ipcMain.handle('protect', (_event, on) => {
     win.setContentProtection(on);
     return win.isContentProtected();

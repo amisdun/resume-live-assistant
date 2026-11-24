@@ -4,10 +4,10 @@
 <style>body{font-family:system-ui,sans-serif;margin:24px;background:#fff;color:#111}button{font-size:15px;padding:8px 14px}</style>
 </head><body>
 <h2>Hello world</h2>
-<p><button id="t">Turn protection ON</button> <span id="s">Protection: off</span></p>
-<p style="font-size:13px;color:#555">Take a screenshot or start a screen share with protection on, then off, and compare.</p>
+<p><button id="t">Turn protection OFF</button> <span id="s">Protection: on</span></p>
+<p style="font-size:13px;color:#555">Take a screenshot or start a screen share with protection on (the default), then off, and compare.</p>
 <script>
-let on = false;
+let on = true;
 document.getElementById('t').onclick = async () => {
   on = await window.demo.protect(!on);
   document.getElementById('s').textContent = 'Protection: ' + (on ? 'on' : 'off');

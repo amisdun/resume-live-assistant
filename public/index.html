@@ -194,6 +194,11 @@ body.desktop .sources{display:flex!important;align-items:center;gap:12px;min-wid
 .toast.err{background:color-mix(in srgb,var(--danger) 16%,var(--surface));color:var(--danger);border-color:color-mix(in srgb,var(--danger) 30%,transparent)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+/* Arrow cursor everywhere, including buttons, links and pickers (no hand pointer).
+   Text fields keep the I-beam so it's clear where you can type. */
+* { cursor: default !important; }
+button, a, input, select, textarea, label, summary, [role="button"], [onclick] { cursor: default !important; }
+input[type="text"], textarea { cursor: text !important; }
 </style></head><body>
 <div class="app">
   <header class="titlebar">

@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Live Assistant</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<style>
+:root{
+  --bg:#0b0d12; --bg-grad:radial-gradient(1200px 600px at 10% -10%,rgba(124,140,255,.14),transparent 60%),radial-gradient(900px 500px at 110% 0%,rgba(167,139,250,.10),transparent 55%);
+  --surface:#12151d; --surface-2:#181c27; --surface-3:#202536;
+  --border:rgba(255,255,255,.07); --border-strong:rgba(255,255,255,.13);
+  --text:#e9ebf2; --text-2:#b4bacb; --muted:#7d859b;
+  --accent:#8b93ff; --accent-2:#b28bff; --accent-ink:#0b0d12; --accent-soft:rgba(139,147,255,.14);
+  --danger:#ff7a85; --danger-soft:rgba(255,122,133,.12);
+  --warn:#f5c26b; --warn-soft:rgba(245,194,107,.12);
+  --ok:#4fd1a5; --ok-soft:rgba(79,209,165,.12);
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px rgba(0,0,0,.35);
+  --radius:14px; --radius-sm:10px;
+}
+@media (prefers-color-scheme: light){
+  :root{
+    --bg:#f4f5f9; --bg-grad:radial-gradient(1200px 600px at 10% -10%,rgba(99,102,241,.10),transparent 60%),radial-gradient(900px 500px at 110% 0%,rgba(168,85,247,.07),transparent 55%);
+    --surface:#ffffff; --surface-2:#f7f8fb; --surface-3:#eef0f6;
+    --border:rgba(15,23,42,.08); --border-strong:rgba(15,23,42,.14);
+    --text:#121826; --text-2:#3b4458; --muted:#6b7489;
+    --accent:#5b5ff0; --accent-2:#9b5cf6; --accent-ink:#ffffff; --accent-soft:rgba(91,95,240,.10);
+    --danger:#e5484d; --danger-soft:rgba(229,72,77,.09);
+    --warn:#b7791f; --warn-soft:rgba(234,179,8,.13);
+    --ok:#12a77a; --ok-soft:rgba(18,167,122,.10);
+    --shadow:0 1px 2px rgba(15,23,42,.05),0 8px 24px rgba(15,23,42,.06);
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  color:var(--text);background:var(--bg);background-image:var(--bg-grad);background-attachment:fixed;
+  -webkit-font-smoothing:antialiased;display:flex;flex-direction:column;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+::selection{background:var(--accent-soft)}
+.app{width:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;height:100%;min-height:0}
+
+/* ---------- title bar ---------- */
+.titlebar{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;-webkit-app-region:drag;user-select:none}
+body.mac .titlebar{padding-left:84px;padding-top:12px}
+.titlebar button,.titlebar .pill{-webkit-app-region:no-drag}
+.brand{display:flex;align-items:center;gap:9px;font-weight:650;letter-spacing:-.01em;font-size:14.5px}
+.logo{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  display:grid;place-items:center;box-shadow:0 4px 14px rgba(139,147,255,.35)}
+.logo svg{width:13px;height:13px;color:#fff}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:550;
+  color:var(--text-2);background:var(--surface-2);border:1px solid var(--border)}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.pill[data-state=listening]{color:var(--ok);background:var(--ok-soft);border-color:transparent}
+.pill[data-state=listening] .dot{background:var(--ok);animation:pulse 1.6s ease-out infinite}
+.pill[data-state=thinking]{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+.pill[data-state=thinking] .dot{background:var(--accent);animation:blink 1s ease-in-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(79,209,165,.55)}100%{box-shadow:0 0 0 8px rgba(79,209,165,0)}}
+@keyframes blink{50%{opacity:.3}}
+.icon-btn{width:30px;height:30px;border-radius:9px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-2);
+  display:grid;place-items:center;transition:.15s}
+.icon-btn:hover{color:var(--text);border-color:var(--border-strong)}
+.icon-btn[aria-pressed=true]{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+.icon-btn svg{width:15px;height:15px}
+.desktop-only{display:none!important} body.desktop .desktop-only{display:inherit!important}
+body.desktop .icon-btn.desktop-only{display:grid!important}
+
+/* ---------- context panel ---------- */
+.context{margin:0 16px 10px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.context>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:11px 14px;cursor:pointer;user-select:none}
+.context>summary::-webkit-details-marker{display:none}
+.context>summary .label{font-weight:600}
+.context>summary .sub{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chev{margin-left:auto;color:var(--muted);transition:transform .2s;flex:none}
+.context[open] .chev{transform:rotate(180deg)}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px}
+.badge.ok{color:var(--ok);background:var(--ok-soft)} .badge.warn{color:var(--warn);background:var(--warn-soft)}
+.context-body{padding:2px 14px 14px;display:flex;flex-direction:column;gap:12px;max-height:46vh;overflow:auto}
+
+.drop{display:flex;align-items:center;gap:12px;padding:12px;border:1.5px dashed var(--border-strong);border-radius:var(--radius-sm);
+  background:var(--surface-2);cursor:pointer;transition:.15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop .file-ico{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--surface-3);color:var(--accent);flex:none}
+.drop .file-ico svg{width:17px;height:17px}
+.drop .t{font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drop .s{color:var(--muted);font-size:12px}
+.drop .grow{min-width:0;flex:1}
+.link{color:var(--accent);font-weight:600;font-size:12.5px;white-space:nowrap}
+
+.section-title{font-size:11.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:2px 0 -4px}
+.docs{display:flex;flex-direction:column;gap:6px}
+.doc{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--radius-sm);background:var(--surface-2);border:1px solid var(--border)}
+.doc .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}
+.doc .meta{color:var(--muted);font-size:12px;white-space:nowrap}
+.kind{font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.x{width:24px;height:24px;border:0;border-radius:7px;background:transparent;color:var(--muted);display:grid;place-items:center}
+.x:hover{background:var(--danger-soft);color:var(--danger)}
+.x svg{width:13px;height:13px}
+.empty-docs{color:var(--muted);font-size:12.5px}
+
+.add{display:flex;flex-direction:column;gap:8px}
+.add .row{display:flex;gap:8px}
+.field{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;outline:none;transition:.15s;min-width:0}
+.field:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+select.field{appearance:none;padding-right:28px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%237d859b' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+textarea.field{min-height:72px;resize:vertical;width:100%}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:var(--radius-sm);border:1px solid var(--border);
+  background:var(--surface-3);font-weight:600;font-size:13px;transition:.15s;white-space:nowrap}
+.btn:hover{border-color:var(--border-strong)}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border:0;box-shadow:0 4px 14px rgba(139,147,255,.3)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn svg{width:14px;height:14px}
+.attached{font-size:12px;color:var(--text-2);display:flex;align-items:center;gap:6px;min-width:0}
+.attached span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- answers ---------- */
+.feed{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 16px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
+.feed::-webkit-scrollbar,.context-body::-webkit-scrollbar{width:8px}
+.feed::-webkit-scrollbar-thumb,.context-body::-webkit-scrollbar-thumb{background:var(--surface-3);border-radius:8px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px 12px;box-shadow:var(--shadow);animation:rise .28s ease-out}
+.card.latest{border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.card .q{display:flex;gap:8px;color:var(--muted);font-size:12.5px;line-height:1.45;margin-bottom:8px}
+.card .q b{color:var(--accent);font-weight:700;font-size:11px;letter-spacing:.05em;padding-top:1px}
+.card .a{font-size:15.5px;line-height:1.62;color:var(--text);white-space:pre-wrap;letter-spacing:-.003em}
+.card .a.streaming::after{content:"";display:inline-block;width:7px;height:1.05em;margin-left:2px;vertical-align:-2px;border-radius:2px;background:var(--accent);animation:blink .9s steps(2) infinite}
+.card .foot{display:flex;align-items:center;gap:8px;margin-top:10px}
+.card .time{color:var(--muted);font-size:11.5px}
+.ghost{height:26px;padding:0 9px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
+.ghost:hover{background:var(--surface-2);color:var(--text)}
+.ghost svg{width:13px;height:13px}
+.card .badge{margin-bottom:8px}
+
+.empty{margin:auto;text-align:center;max-width:300px;padding:30px 10px;color:var(--muted)}
+.empty .orb{width:64px;height:64px;margin:0 auto 16px;border-radius:20px;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--accent-soft),transparent);border:1px solid var(--border);color:var(--accent)}
+.empty .orb svg{width:28px;height:28px}
+.empty h3{margin:0 0 6px;color:var(--text);font-size:15px;font-weight:650}
+.empty p{margin:0;font-size:13px}
+.kbd{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 5px;border-radius:5px;border:1px solid var(--border-strong);color:var(--text-2)}
+
+/* ---------- dock ---------- */
+.dock{padding:10px 16px 16px;background:linear-gradient(to top,var(--bg) 70%,transparent)}
+.transcript{display:flex;align-items:center;gap:8px;min-height:20px;margin:0 4px 8px;color:var(--text-2);font-size:13px}
+.transcript .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:italic}
+.transcript:empty{display:none}
+.composer{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 6px;background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow)}
+.composer:focus-within{border-color:color-mix(in srgb,var(--accent) 50%,var(--border))}
+.mic{--level:0;position:relative;width:44px;height:44px;flex:none;border-radius:14px;border:0;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 6px 18px rgba(139,147,255,.35);transition:transform .15s,filter .15s}
+.mic:hover{filter:brightness(1.08)} .mic:active{transform:scale(.96)} .mic:disabled{opacity:.6}
+.mic svg{width:20px;height:20px;position:relative}
+.mic.on{background:linear-gradient(135deg,#ff6b7a,#f43f5e);box-shadow:0 6px 18px rgba(244,63,94,.35)}
+.mic.on::before{content:"";position:absolute;inset:0;border-radius:14px;box-shadow:0 0 0 calc(2px + var(--level) * 9px) rgba(244,63,94,calc(.12 + var(--level) * .2));transition:box-shadow .08s linear}
+.composer input{flex:1;min-width:0;border:0;outline:none;background:transparent;font-size:14.5px;padding:8px 2px}
+.composer input::placeholder{color:var(--muted)}
+.send{width:34px;height:34px;flex:none;border-radius:11px;border:0;background:var(--surface-3);color:var(--text-2);display:grid;place-items:center;transition:.15s}
+.send.ready{background:var(--accent);color:var(--accent-ink)}
+.send svg{width:15px;height:15px}
+.dock-meta{display:flex;align-items:center;gap:8px;margin:9px 4px 0;font-size:12px;color:var(--muted)}
+.dock-meta select{appearance:none;border:0;color:var(--text-2);font-weight:600;font-size:12px;outline:none;max-width:240px;cursor:pointer;padding:2px 16px 2px 0;text-overflow:ellipsis;
+  background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' stroke='%237d859b' stroke-width='1.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 2px center}
+.dock-meta select:disabled{opacity:.6;cursor:default}
+.dock-meta svg{width:13px;height:13px}
+
+/* ---------- toast ---------- */
+.toast{position:fixed;left:50%;top:58px;transform:translate(-50%,-8px);opacity:0;pointer-events:none;max-width:min(440px,calc(100% - 32px));
+  padding:9px 14px;border-radius:12px;font-size:13px;font-weight:550;background:var(--surface-3);color:var(--text);border:1px solid var(--border-strong);
+  box-shadow:0 10px 30px rgba(0,0,0,.25);transition:.2s;z-index:10}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.err{background:color-mix(in srgb,var(--danger) 16%,var(--surface));color:var(--danger);border-color:color-mix(in srgb,var(--danger) 30%,transparent)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div class="app">
+  <header class="titlebar">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 12h2M9 7v10M14 4v16M19 9v6"/></svg></div>
+      Live Assistant
+    </div>
+    <div class="spacer"></div>
+    <span class="pill" id="state" data-state="idle"><span class="dot"></span><span id="stateText">Ready</span></span>
+    <button class="icon-btn desktop-only" id="pin" aria-pressed="true" title="Keep window on top">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg>
+    </button>
+  </header>
+
+  <details class="context" id="context">
+    <summary>
+      <span class="label">Context</span>
+      <span id="resumeBadge" class="badge warn">No resume</span>
+      <span class="sub" id="contextSub"></span>
+      <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+    </summary>
+    <div class="context-body">
+      <label class="drop" id="drop">
+        <input type="file" id="resumeFile" accept=".pdf,.txt,.md" hidden>
+        <span class="file-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
+        <span class="grow"><div class="t" id="resumeTitle">Drop your resume here</div><div class="s" id="resumeSub">PDF, TXT or Markdown</div></span>
+        <span class="link" id="resumeAction">Browse</span>
+      </label>
+
+      <div class="section-title">Extra context</div>
+      <div class="docs" id="docs"></div>
+
+      <div class="add">
+        <div class="row">
+          <select id="kind" class="field"><option value="job-description">Job description</option><option value="company">Company</option><option value="project">Project</option><option value="notes">Notes</option><option value="other">Other</option></select>
+          <input type="text" id="title" class="field" placeholder="Title (optional)" style="flex:1">
+        </div>
+        <textarea id="docText" class="field" placeholder="Paste text, or attach a file…"></textarea>
+        <div class="row" style="align-items:center">
+          <label class="btn" title="Attach a PDF, TXT or MD file">
+            <input type="file" id="docFile" accept=".pdf,.txt,.md" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.5 8.5a5 5 0 0 1-7-7L14 5.5a3.3 3.3 0 0 1 4.7 4.7L10.2 18.7a1.7 1.7 0 0 1-2.4-2.4L15.5 8.6"/></svg>Attach
+          </label>
+          <span class="attached" id="attached"></span>
+          <span class="spacer"></span>
+          <button class="btn primary" id="addDoc">Add to context</button>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <main class="feed" id="answers" aria-live="polite">
+    <div class="empty" id="empty">
+      <div class="orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4"/><circle cx="12" cy="12" r="3.2"/></svg></div>
+      <h3 id="emptyTitle">Ready when you are</h3>
+      <p id="emptyText">Start listening or type a question. Answers from your resume and notes show up here.</p>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <div class="transcript" id="live"></div>
+    <div class="composer">
+      <button class="mic" id="toggle" title="Start listening" aria-label="Start listening">
+        <svg id="micIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <input type="text" id="manual" placeholder="Ask a question…" autocomplete="off">
+      <button class="send" id="send" aria-label="Ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
+    <div class="dock-meta">
+      <span class="desktop-only" style="align-items:center;gap:6px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 11v2"/></svg>
+        <label class="sr" for="source">Listen to</label><select id="source" title="Audio source"></select>
+      </span>
+      <span class="spacer"></span>
+      <span><span class="kbd">Enter</span> to ask</span>
+    </div>
+  </footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const shell=window.desktop; // Electron preload API; undefined in a normal browser
+if(shell){ document.body.classList.add("desktop"); if(shell.platform==="darwin") document.body.classList.add("mac"); }
+
+let ws, listening=false, pending="", timer=null, card=null, listener=null, hasResume=false, toastTimer=null;
+const ICON_MIC=$("micIcon").innerHTML;
+const ICON_STOP='<rect x="7" y="7" width="10" height="10" rx="2.5" fill="currentColor" stroke="none"/>';
+const NOT_IN_NOTES="[Not in your notes]";
+
+/* ---------- status + toast ---------- */
+function setState(state,text){ $("state").dataset.state=state; $("stateText").textContent=text; }
+function idleState(){ listening?setState("listening","Listening"):setState("idle","Ready"); }
+function toast(text,isError){
+  const t=$("toast"); t.textContent=text; t.className="toast show"+(isError?" err":"");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.className="toast"+(isError?" err":""),isError?5000:2200);
+}
+const setStatus=(text,isError)=>toast(text,isError);
+async function errorText(r){ try{ const j=await r.json(); return Array.isArray(j.message)?j.message.join(", "):(j.message||r.statusText); }catch{ return r.statusText; } }
+const icon=(d)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const KIND_LABEL={"job-description":"Job","company":"Company","project":"Project","notes":"Notes","other":"Other"};
+const fmtChars=n=>n>=1000?(n/1000).toFixed(n>=10000?0:1)+"k chars":n+" chars";
+
+/* ---------- knowledge ---------- */
+async function refresh(){
+  const k=await (await fetch("/knowledge")).json();
+  hasResume=k.hasResume;
+  const resume=k.documents.find(d=>d.kind==="resume");
+  const extras=k.documents.filter(d=>d.kind!=="resume");
+  $("resumeBadge").className="badge "+(resume?"ok":"warn");
+  $("resumeBadge").textContent=resume?"Resume loaded":"No resume";
+  $("contextSub").textContent=extras.length?`+ ${extras.length} document${extras.length>1?"s":""}`:"";
+  $("resumeTitle").textContent=resume?resume.title:"Drop your resume here";
+  $("resumeSub").textContent=resume?fmtChars(resume.chars):"PDF, TXT or Markdown";
+  $("resumeAction").textContent=resume?"Replace":"Browse";
+  if(!resume) $("context").open=true;
+  $("emptyTitle").textContent=resume?"Ready when you are":"Add your resume to begin";
+  $("emptyText").textContent=resume?"Start listening or type a question. Answers from your resume and notes show up here.":"Open Context above and drop in your resume. Job descriptions and notes help too.";
+
+  $("docs").replaceChildren();
+  if(!extras.length){ const e=document.createElement("div"); e.className="empty-docs"; e.textContent="Nothing yet: add a job description, company notes or project write-ups."; $("docs").appendChild(e); }
+  extras.forEach(d=>{
+    const row=document.createElement("div"); row.className="doc";
+    const kind=document.createElement("span"); kind.className="kind"; kind.textContent=KIND_LABEL[d.kind]||d.kind;
+    const name=document.createElement("span"); name.className="name"; name.textContent=d.title; name.title=d.title;
+    const meta=document.createElement("span"); meta.className="meta"; meta.textContent=fmtChars(d.chars);
+    const x=document.createElement("button"); x.className="x"; x.title="Remove"; x.innerHTML=icon('<path d="M6 6l12 12M18 6L6 18"/>');
+    x.onclick=async()=>{ const r=await fetch("/knowledge/documents/"+encodeURIComponent(d.id),{method:"DELETE"});
+      if(!r.ok) toast(await errorText(r),true); else { toast("Removed"); refresh(); } };
+    row.append(kind,name,meta,x); $("docs").appendChild(row);
+  });
+}
+async function uploadResume(f){
+  if(!f) return;
+  const fd=new FormData(); fd.append("file",f);
+  $("resumeTitle").textContent="Uploading "+f.name+"…";
+  const r=await fetch("/knowledge/resume",{method:"POST",body:fd});
+  $("resumeFile").value="";
+  if(!r.ok){ toast("Resume upload failed: "+await errorText(r),true); return refresh(); }
+  toast("Resume loaded"); refresh();
+}
+$("resumeFile").onchange=e=>uploadResume(e.target.files[0]);
+const drop=$("drop");
+["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add("over");}));
+["dragleave","drop"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove("over");}));
+drop.addEventListener("drop",e=>uploadResume(e.dataTransfer.files[0]));
+window.addEventListener("dragover",e=>e.preventDefault()); window.addEventListener("drop",e=>e.preventDefault());
+
+$("docFile").onchange=e=>{
+  const f=e.target.files[0]; $("attached").replaceChildren();
+  if(!f) return;
+  const s=document.createElement("span"); s.textContent=f.name;
+  const x=document.createElement("button"); x.className="x"; x.title="Remove attachment"; x.innerHTML=icon('<path d="M6 6l12 12M18 6L6 18"/>');
+  x.onclick=()=>{ $("docFile").value=""; $("attached").replaceChildren(); };
+  $("attached").append(s,x);
+};
+$("addDoc").onclick=async()=>{
+  const fd=new FormData();
+  fd.append("kind",$("kind").value); fd.append("title",$("title").value);
+  const f=$("docFile").files[0];
+  if(f) fd.append("file",f); else fd.append("text",$("docText").value);
+  const r=await fetch("/knowledge/documents",{method:"POST",body:fd});
+  if(!r.ok) return toast("Could not add: "+await errorText(r),true);
+  $("title").value=""; $("docText").value=""; $("docFile").value=""; $("attached").replaceChildren();
+  toast("Added to context"); refresh();
+};
+
+/* ---------- answers (one shared WebSocket) ---------- */
+function renderAnswer(c){
+  const raw=c._raw.replace(/^\s+/,"");
+  const flagged=raw.startsWith(NOT_IN_NOTES);
+  c.querySelector(".badge").hidden=!flagged;
+  c.querySelector(".a").textContent=flagged?raw.slice(NOT_IN_NOTES.length).replace(/^[\s:.-]+/,""):raw;
+}
+function newCard(question){
+  $("empty")?.remove();
+  document.querySelectorAll(".card.latest").forEach(el=>el.classList.remove("latest"));
+  const c=document.createElement("article"); c.className="card latest"; c._raw="";
+  c.innerHTML=`<div class="q"><b>Q</b><span></span></div><span class="badge warn" hidden>Not in your notes</span><div class="a streaming"></div>
+    <div class="foot"><span class="time"></span><span class="spacer"></span><button class="ghost copy">${icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>')}Copy</button></div>`;
+  c.querySelector(".q span").textContent=question;
+  c.querySelector(".time").textContent=new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+  c.querySelector(".copy").onclick=async e=>{
+    await navigator.clipboard.writeText(c.querySelector(".a").textContent);
+    const b=e.currentTarget; b.lastChild.textContent="Copied"; setTimeout(()=>b.lastChild.textContent="Copy",1400);
+  };
+  $("answers").prepend(c); $("answers").scrollTop=0;
+  return c;
+}
+function connect(){
+  if(ws && (ws.readyState===WebSocket.OPEN || ws.readyState===WebSocket.CONNECTING)) return ws;
+  ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
+  ws.onmessage=e=>{
+    const {event,data}=JSON.parse(e.data);
+    if(event==="start"){ if(card) card.querySelector(".a").classList.remove("streaming"); card=newCard(data.question); setState("thinking","Answering"); }
+    else if(event==="delta"&&card){ card._raw+=data.text; renderAnswer(card); }
+    else if(event==="done"){ card?.querySelector(".a").classList.remove("streaming"); idleState(); }
+    else if(event==="skip"){ idleState(); }
+    else if(event==="error"){ card?.querySelector(".a").classList.remove("streaming"); idleState(); toast(data.text,true); }
+  };
+  ws.onclose=()=>{ if(listening) setTimeout(connect,1000); };
+  return ws;
+}
+function ask(q){
+  if(!hasResume){ $("context").open=true; return toast("Add your resume first",true); }
+  const socket=connect();
+  const send=()=>socket.send(JSON.stringify({event:"question",data:{question:q}}));
+  socket.readyState===WebSocket.OPEN?send():socket.addEventListener("open",send,{once:true});
+  setState("thinking","Thinking");
+}
+function submitManual(){ const v=$("manual").value.trim(); if(!v) return; ask(v); $("manual").value=""; $("send").classList.remove("ready"); }
+$("manual").addEventListener("keydown",e=>{ if(e.key==="Enter") submitManual(); });
+$("manual").addEventListener("input",e=>$("send").classList.toggle("ready",!!e.target.value.trim()));
+$("send").onclick=submitManual;
+
+/* ---------- live transcript ---------- */
+function showLive(text){
+  const el=$("live"); el.replaceChildren();
+  if(!text) return;
+  const t=document.createElement("span"); t.className="t"; t.textContent=text; el.appendChild(t);
+}
+function sendPending(){
+  clearTimeout(timer);
+  const q=pending.trim(); pending=""; showLive("");
+  if(q.split(/\s+/).length<3) return;
+  ask(q);
+}
+function onFinalText(t){ pending+=" "+t; showLive(pending.trim()); clearTimeout(timer); timer=setTimeout(sendPending,1500); }
+
+/* ---------- listening: browser speech recognition (web) ---------- */
+function browserListener(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR) throw new Error("Use Chrome or Edge for live speech recognition.");
+  const rec=new SR(); rec.continuous=true; rec.interimResults=true; rec.lang="en-US";
+  rec.onresult=e=>{
+    let interim="";
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const t=e.results[i][0].transcript;
+      if(e.results[i].isFinal) onFinalText(t); else interim+=t;
+    }
+    if(interim) showLive((pending+" "+interim).trim());
+  };
+  rec.onend=()=>{ if(listening) rec.start(); };
+  rec.start();
+  return { stop(){ rec.onend=null; rec.stop(); } };
+}
+
+/* ---------- listening: Electron (system audio / mic -> Deepgram via main process) ---------- */
+async function fillSources(){
+  const sel=$("source"); const prev=sel.value; sel.replaceChildren();
+  const add=(value,label)=>{ const o=document.createElement("option"); o.value=value; o.textContent=label; sel.appendChild(o); };
+  if(shell.platform==="win32") add("system","Call audio (system sound)");
+  let inputs=[];
+  try{ inputs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audioinput"); }catch{}
+  inputs.forEach((d,i)=>add("mic:"+d.deviceId, d.label||`Microphone ${i+1}`));
+  if(!sel.options.length) add("mic:default","Default microphone");
+  if([...sel.options].some(o=>o.value===prev)) sel.value=prev;
+}
+async function captureStream(source){
+  if(source==="system"){
+    const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
+    s.getVideoTracks().forEach(t=>t.stop()); // only the audio is needed
+    if(!s.getAudioTracks().length) throw new Error("No system audio was captured.");
+    return s;
+  }
+  const deviceId=source.slice(4);
+  return navigator.mediaDevices.getUserMedia({audio:{
+    deviceId: deviceId&&deviceId!=="default"?{exact:deviceId}:undefined,
+    echoCancellation:true, noiseSuppression:true,
+  }});
+}
+async function desktopListener(){
+  const started=await shell.stt.start();
+  if(!started.ok) throw new Error(started.error);
+  let stream, ctx, unsubscribe, raf;
+  try{
+    stream=await captureStream($("source").value);
+    ctx=new AudioContext({sampleRate:16000});
+    await ctx.audioWorklet.addModule("/pcm-worklet.js");
+    const node=new AudioWorkletNode(ctx,"pcm-worklet");
+    node.port.onmessage=e=>shell.stt.sendAudio(e.data);
+    const src=ctx.createMediaStreamSource(stream);
+    src.connect(node);
+    const mute=ctx.createGain(); mute.gain.value=0; node.connect(mute).connect(ctx.destination); // keeps the graph running, silent
+    // Input level drives the glow around the mic button.
+    const analyser=ctx.createAnalyser(); analyser.fftSize=512; src.connect(analyser);
+    const buf=new Float32Array(analyser.fftSize); let smooth=0;
+    const tick=()=>{ analyser.getFloatTimeDomainData(buf); let sum=0; for(const v of buf) sum+=v*v;
+      smooth=smooth*.75+Math.min(1,Math.sqrt(sum/buf.length)*6)*.25; $("toggle").style.setProperty("--level",smooth.toFixed(3)); raf=requestAnimationFrame(tick); };
+    tick();
+  }catch(error){
+    shell.stt.stop(); stream?.getTracks().forEach(t=>t.stop()); ctx?.close(); cancelAnimationFrame(raf);
+    throw error;
+  }
+  unsubscribe=shell.stt.onEvent(ev=>{
+    if(ev.type==="interim") showLive((pending+" "+ev.text).trim());
+    else if(ev.type==="final") onFinalText(ev.text);
+    else if(ev.type==="utterance-end") sendPending();
+    else if(ev.type==="error") toast(ev.text,true);
+    else if(ev.type==="closed"&&!ev.expected&&listening){ toast("Speech-to-text disconnected.",true); stopListening(); }
+  });
+  stream.getTracks().forEach(t=>t.addEventListener("ended",()=>{ if(listening) stopListening(); }));
+  return { stop(){ unsubscribe(); cancelAnimationFrame(raf); $("toggle").style.setProperty("--level",0); shell.stt.stop(); stream.getTracks().forEach(t=>t.stop()); ctx.close(); } };
+}
+
+function setMicUi(on){
+  const b=$("toggle"); b.classList.toggle("on",on);
+  $("micIcon").innerHTML=on?ICON_STOP:ICON_MIC;
+  b.title=b.ariaLabel=on?"Stop listening":"Start listening";
+  $("source").disabled=on;
+}
+function stopListening(){
+  listening=false; listener?.stop(); listener=null; sendPending();
+  setMicUi(false); idleState();
+}
+$("toggle").onclick=async()=>{
+  if(listening) return stopListening();
+  if(!hasResume){ $("context").open=true; return toast("Add your resume first",true); }
+  $("toggle").disabled=true;
+  try{
+    connect();
+    listener=shell?await desktopListener():browserListener();
+    listening=true; setMicUi(true); idleState();
+  }catch(error){ toast(error.message||String(error),true); }
+  finally{ $("toggle").disabled=false; }
+};
+
+if(shell){
+  $("pin").onclick=e=>{ const on=e.currentTarget.getAttribute("aria-pressed")!=="true";
+    e.currentTarget.setAttribute("aria-pressed",String(on)); shell.setAlwaysOnTop(on); toast(on?"Pinned on top":"Unpinned"); };
+  fillSources();
+  navigator.mediaDevices.addEventListener("devicechange",fillSources);
+}
+refresh();
+</script></body></html>

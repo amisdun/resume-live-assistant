@@ -1,0 +1,118 @@
+// Electron shell: starts the Nest server in-process on a random localhost port and opens
+// a compact always-on-top window on it. Speech-to-text runs here (see deepgram.mjs).
+import 'dotenv/config'; // loads .env from the working directory before the server module reads it
+import { app, BrowserWindow, desktopCapturer, ipcMain, nativeTheme, session } from 'electron';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createDeepgramStream } from './deepgram.mjs';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+let win;
+let stt;
+
+async function createWindow() {
+  // Desktop data lives in the OS app-data folder, not in the repo.
+  process.env.KNOWLEDGE_FILE ??= join(app.getPath('userData'), 'knowledge.json');
+  const { startServer } = await import('../dist/server.js');
+  const server = await startServer({ host: '127.0.0.1', port: 0 });
+  const origin = new URL(server.url).origin;
+
+  const ses = session.defaultSession;
+  // Mic + system-audio capture only for our own page.
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const fromUs = new URL(details.requestingUrl ?? wc.getURL()).origin === origin;
+    callback(fromUs && (permission === 'media' || permission === 'display-capture'));
+  });
+  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) =>
+    requestingOrigin === origin && (permission === 'media' || permission === 'display-capture'),
+  );
+  // getDisplayMedia() from the page -> whole-screen source with system audio (loopback).
+  // Loopback audio is supported by Electron on Windows; on macOS pick an input device instead.
+  ses.setDisplayMediaRequestHandler(
+    async (_request, callback) => {
+      const [screen] = await desktopCapturer.getSources({ types: ['screen'] });
+      if (!screen) return callback({});
+      callback({ video: screen, audio: 'loopback' });
+    },
+    { useSystemPicker: false },
+  );
+
+  win = new BrowserWindow({
+    width: 480,
+    height: 760,
+    minWidth: 360,
+    minHeight: 400,
+    alwaysOnTop: true,
+    title: 'Live Assistant',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0d12' : '#f4f5f9',
+    // macOS: content runs under the title bar; the page's header is the drag area.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 17 } }
+      : {}),
+    webPreferences: {
+      preload: join(here, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  win.webContents.on('will-navigate', (event, url) => {
+    if (new URL(url).origin !== origin) event.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.on('closed', () => {
+    stt?.stop();
+    stt = undefined;
+    win = undefined;
+  });
+  await win.loadURL(server.url);
+
+  app.on('before-quit', () => server.app.close());
+}
+
+ipcMain.on('window:always-on-top', (event, on) => {
+  BrowserWindow.fromWebContents(event.sender)?.setAlwaysOnTop(on);
+});
+
+ipcMain.handle('stt:start', async (event) => {
+  const apiKey = process.env.DEEPGRAM_API_KEY;
+  if (!apiKey) return { ok: false, error: 'Set DEEPGRAM_API_KEY in .env to use live listening.' };
+  stt?.stop();
+  const sender = event.sender;
+  stt = createDeepgramStream({
+    apiKey,
+    model: process.env.DEEPGRAM_MODEL ?? 'nova-3',
+    language: process.env.DEEPGRAM_LANGUAGE ?? 'en',
+    onEvent: (payload) => {
+      if (!sender.isDestroyed()) sender.send('stt:event', payload);
+    },
+  });
+  try {
+    await stt.opened;
+    return { ok: true };
+  } catch (error) {
+    stt.stop();
+    stt = undefined;
+    return { ok: false, error: `Could not connect to Deepgram: ${error.message}` };
+  }
+});
+ipcMain.on('stt:audio', (_event, chunk) => stt?.sendAudio(chunk));
+ipcMain.on('stt:stop', () => {
+  stt?.stop();
+  stt = undefined;
+});
+
+app.on('second-instance', () => {
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  }
+});
+app.whenReady().then(createWindow).catch((error) => {
+  console.error(error);
+  app.exit(1);
+});
+app.on('window-all-closed', () => app.quit());

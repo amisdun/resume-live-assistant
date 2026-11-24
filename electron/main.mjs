@@ -58,6 +58,8 @@ async function createWindow() {
       nodeIntegration: false,
     },
   });
+  win.setContentProtection(true); // on from the start; the button toggles it
+  
   win.webContents.on('will-navigate', (event, url) => {
     if (new URL(url).origin !== origin) event.preventDefault();
   });
@@ -73,6 +75,11 @@ async function createWindow() {
 
   app.on('before-quit', () => server.app.close());
 }
+
+  ipcMain.handle('protect', (_event, on) => {
+    win.setContentProtection(on);
+    return win.isContentProtected();
+  });
 
 ipcMain.on('window:always-on-top', (event, on) => {
   BrowserWindow.fromWebContents(event.sender)?.setAlwaysOnTop(on);

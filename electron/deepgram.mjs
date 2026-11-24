@@ -4,13 +4,14 @@ import WebSocket from 'ws';
 
 const SAMPLE_RATE = 16_000;
 
-export function createDeepgramStream({ apiKey, model, language, onEvent }) {
+export function createDeepgramStream({ apiKey, model, language, channels = 1, onEvent }) {
   const params = new URLSearchParams({
     model,
     language,
     encoding: 'linear16',
     sample_rate: String(SAMPLE_RATE),
-    channels: '1',
+    channels: String(channels),
+    multichannel: String(channels > 1), // transcribe each channel separately (them / you)
     interim_results: 'true',
     smart_format: 'true',
     endpointing: '400', // ms of silence that ends a phrase
@@ -33,11 +34,13 @@ export function createDeepgramStream({ apiKey, model, language, onEvent }) {
       return;
     }
     if (msg.type === 'Results') {
+      const channel = msg.channel_index?.[0] ?? 0;
       const text = msg.channel?.alternatives?.[0]?.transcript ?? '';
-      if (text) onEvent({ type: msg.is_final ? 'final' : 'interim', text });
-      if (msg.speech_final) onEvent({ type: 'utterance-end' });
+      if (text) onEvent({ type: msg.is_final ? 'final' : 'interim', text, channel });
+      if (msg.speech_final) onEvent({ type: 'utterance-end', channel });
     } else if (msg.type === 'UtteranceEnd') {
-      onEvent({ type: 'utterance-end' });
+      // Multichannel UtteranceEnd carries `channel: [index, total]`.
+      onEvent({ type: 'utterance-end', channel: Array.isArray(msg.channel) ? msg.channel[0] : 0 });
     }
   });
   ws.on('unexpected-response', (_req, res) => {

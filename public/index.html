@@ -170,6 +170,13 @@ textarea.field{min-height:72px;resize:vertical;width:100%}
   background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' stroke='%237d859b' stroke-width='1.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 2px center}
 .dock-meta select:disabled{opacity:.6;cursor:default}
 .dock-meta svg{width:13px;height:13px}
+.dock-meta{flex-wrap:wrap}
+body.desktop .sources{display:flex!important;align-items:center;gap:12px;min-width:0;flex-wrap:wrap}
+.src{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.src-label{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);
+  padding:1px 6px;border-radius:5px;background:var(--surface-2);border:1px solid var(--border)}
+.dock-meta .src select{max-width:150px;flex:0 1 auto}
+@media (max-width:520px){ body.desktop .hint{display:none} }
 
 /* ---------- toast ---------- */
 .toast{position:fixed;left:50%;top:58px;transform:translate(-50%,-8px);opacity:0;pointer-events:none;max-width:min(440px,calc(100% - 32px));
@@ -252,12 +259,16 @@ textarea.field{min-height:72px;resize:vertical;width:100%}
       <button class="send" id="send" aria-label="Ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     </div>
     <div class="dock-meta">
-      <span class="desktop-only" style="align-items:center;gap:6px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 11v2"/></svg>
-        <label class="sr" for="source">Listen to</label><select id="source" title="Audio source"></select>
+      <span class="desktop-only sources">
+        <span class="src" title="Their voice: the call audio. Only this becomes questions.">
+          <span class="src-label">Them</span><select id="source" aria-label="Their audio (questions)"></select>
+        </span>
+        <span class="src" title="Your microphone, on its own channel: never answered, it only tells the app you've started replying.">
+          <span class="src-label">You</span><select id="mine" aria-label="Your microphone"></select>
+        </span>
       </span>
       <span class="spacer"></span>
-      <span><span class="kbd">Enter</span> to ask</span>
+      <span class="hint"><span class="kbd">Enter</span> to ask</span>
     </div>
   </footer>
 </div>
@@ -459,17 +470,51 @@ function browserListener(){
 }
 
 /* ---------- listening: Electron (system audio / mic -> Deepgram via main process) ---------- */
+// Two sources, sent to Deepgram as two channels of one stream:
+//   channel 0 "Them": the call audio (system sound on Windows, a virtual device such as BlackHole on macOS).
+//                     Only this channel becomes questions.
+//   channel 1 "You":  your microphone (optional). Never answered; when you start talking after they have
+//                     gone quiet, their question is sent at once instead of waiting for the pause timeout.
+const VIRTUAL_DEVICE=/blackhole|loopback|soundflower|vb-?cable|virtual|aggregate|multi-output|zoomaudio|teams audio/i;
+const THEM=0, YOU=1;
+const pref=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch{} };
+
 async function fillSources(){
-  const sel=$("source"); const prev=sel.value; sel.replaceChildren();
-  const add=(value,label)=>{ const o=document.createElement("option"); o.value=value; o.textContent=label; sel.appendChild(o); };
-  if(shell.platform==="win32") add("system","Call audio (system sound)");
   let inputs=[];
   try{ inputs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audioinput"); }catch{}
-  inputs.forEach((d,i)=>add("mic:"+d.deviceId, d.label||`Microphone ${i+1}`));
-  if(!sel.options.length) add("mic:default","Default microphone");
-  if([...sel.options].some(o=>o.value===prev)) sel.value=prev;
+  const fill=(sel,extra,saved,pick)=>{
+    const prev=sel.value||saved; sel.replaceChildren();
+    const add=(value,label)=>{ const o=document.createElement("option"); o.value=value; o.textContent=label; sel.appendChild(o); };
+    extra(add);
+    inputs.forEach((d,i)=>add("mic:"+d.deviceId, d.label||`Microphone ${i+1}`));
+    if(!sel.options.length) add("mic:default","Default microphone");
+    sel.value=[...sel.options].some(o=>o.value===prev)?prev:pick(sel);
+  };
+  const virtual=inputs.find(d=>VIRTUAL_DEVICE.test(d.label));
+  fill($("source"),add=>{ if(shell.platform==="win32") add("system","Call audio (system sound)"); }, pref("src.them"),
+    sel=>shell.platform==="win32"?"system":virtual?"mic:"+virtual.deviceId:sel.options[0].value);
+  // "You" only makes sense when "Them" is the call audio; a plain mic as "Them" already hears you.
+  fill($("mine"),add=>add("off","Off"), pref("src.you"),
+    ()=>(shell.platform==="win32"||virtual)?"mic:default":"off");
+  updateSourceHint(); fitSelect($("source")); fitSelect($("mine"));
 }
-async function captureStream(source){
+function updateSourceHint(){
+  const opt=$("source").selectedOptions[0];
+  const isCallAudio=$("source").value==="system"||VIRTUAL_DEVICE.test(opt?.textContent||"");
+  $("source").closest(".src").title=isCallAudio
+    ?"Their voice: the call audio. Only this becomes questions."
+    :"This is a microphone, so it also hears you, and your own questions get answered. To hear only the other person, route the call through a virtual device (e.g. BlackHole) and pick it here.";
+}
+// A <select> is as wide as its longest option; size it to the selected one instead.
+const measure=document.createElement("canvas").getContext("2d");
+function fitSelect(sel){
+  const cs=getComputedStyle(sel); measure.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  sel.style.width=Math.ceil(measure.measureText(sel.selectedOptions[0]?.textContent||"").width+20)+"px";
+}
+$("source").onchange=e=>{ pref("src.them",e.target.value); updateSourceHint(); fitSelect(e.target); };
+$("mine").onchange=e=>{ pref("src.you",e.target.value); fitSelect(e.target); };
+
+async function captureStream(source,{isMine}){
   if(source==="system"){
     const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
     s.getVideoTracks().forEach(t=>t.stop()); // only the audio is needed
@@ -477,50 +522,72 @@ async function captureStream(source){
     return s;
   }
   const deviceId=source.slice(4);
+  const label=[...$("source").options,...$("mine").options].find(o=>o.value===source)?.textContent||"";
+  const raw=!isMine&&VIRTUAL_DEVICE.test(label); // voice processing damages already-clean call audio
   return navigator.mediaDevices.getUserMedia({audio:{
     deviceId: deviceId&&deviceId!=="default"?{exact:deviceId}:undefined,
-    echoCancellation:true, noiseSuppression:true,
+    echoCancellation:!raw, noiseSuppression:!raw, autoGainControl:!raw,
   }});
 }
 async function desktopListener(){
-  const started=await shell.stt.start();
+  let themSource=$("source").value, youSource=$("mine").value;
+  if(youSource===themSource){ youSource="off"; toast("“You” is the same device as “Them”, so it's off for this session."); }
+  const channels=youSource==="off"?1:2;
+  const started=await shell.stt.start({channels});
   if(!started.ok) throw new Error(started.error);
-  let stream, ctx, unsubscribe, raf;
+  const streams=[]; let ctx, unsubscribe, raf;
   try{
-    stream=await captureStream($("source").value);
+    const them=await captureStream(themSource,{isMine:false}); streams.push(them);
+    const you=channels===2?await captureStream(youSource,{isMine:true}):null; if(you) streams.push(you);
     ctx=new AudioContext({sampleRate:16000});
     await ctx.audioWorklet.addModule("/pcm-worklet.js");
-    const node=new AudioWorkletNode(ctx,"pcm-worklet");
+    const node=new AudioWorkletNode(ctx,"pcm-worklet",{
+      channelCount:channels, channelCountMode:"explicit", channelInterpretation:channels===1?"speakers":"discrete",
+      processorOptions:{channels},
+    });
     node.port.onmessage=e=>shell.stt.sendAudio(e.data);
-    const src=ctx.createMediaStreamSource(stream);
-    src.connect(node);
+    const themSrc=ctx.createMediaStreamSource(them);
+    if(you){
+      const merger=ctx.createChannelMerger(2); // each input is mixed down to one channel
+      themSrc.connect(merger,0,THEM);
+      ctx.createMediaStreamSource(you).connect(merger,0,YOU);
+      merger.connect(node);
+    }else themSrc.connect(node);
     const mute=ctx.createGain(); mute.gain.value=0; node.connect(mute).connect(ctx.destination); // keeps the graph running, silent
-    // Input level drives the glow around the mic button.
-    const analyser=ctx.createAnalyser(); analyser.fftSize=512; src.connect(analyser);
+    // Their level drives the glow around the mic button.
+    const analyser=ctx.createAnalyser(); analyser.fftSize=512; themSrc.connect(analyser);
     const buf=new Float32Array(analyser.fftSize); let smooth=0;
     const tick=()=>{ analyser.getFloatTimeDomainData(buf); let sum=0; for(const v of buf) sum+=v*v;
       smooth=smooth*.75+Math.min(1,Math.sqrt(sum/buf.length)*6)*.25; $("toggle").style.setProperty("--level",smooth.toFixed(3)); raf=requestAnimationFrame(tick); };
     tick();
   }catch(error){
-    shell.stt.stop(); stream?.getTracks().forEach(t=>t.stop()); ctx?.close(); cancelAnimationFrame(raf);
+    shell.stt.stop(); streams.forEach(s=>s.getTracks().forEach(t=>t.stop())); ctx?.close(); cancelAnimationFrame(raf);
     throw error;
   }
+  let lastThemAt=0;
   unsubscribe=shell.stt.onEvent(ev=>{
-    if(ev.type==="interim") showLive((pending+" "+ev.text).trim());
-    else if(ev.type==="final") onFinalText(ev.text);
+    if(ev.type==="error") return toast(ev.text,true);
+    if(ev.type==="closed"){ if(!ev.expected&&listening){ toast("Speech-to-text disconnected.",true); stopListening(); } return; }
+    if((ev.channel??THEM)===YOU){
+      // You started replying: their question is complete. The quiet-gap check stops their voice leaking
+      // into your mic (speakers, no headphones) from cutting their question short.
+      if((ev.type==="interim"||ev.type==="final")&&pending.trim()&&Date.now()-lastThemAt>600) sendPending();
+      return;
+    }
+    if(ev.type==="interim"){ lastThemAt=Date.now(); showLive((pending+" "+ev.text).trim()); }
+    else if(ev.type==="final"){ lastThemAt=Date.now(); onFinalText(ev.text); }
     else if(ev.type==="utterance-end") sendPending();
-    else if(ev.type==="error") toast(ev.text,true);
-    else if(ev.type==="closed"&&!ev.expected&&listening){ toast("Speech-to-text disconnected.",true); stopListening(); }
   });
-  stream.getTracks().forEach(t=>t.addEventListener("ended",()=>{ if(listening) stopListening(); }));
-  return { stop(){ unsubscribe(); cancelAnimationFrame(raf); $("toggle").style.setProperty("--level",0); shell.stt.stop(); stream.getTracks().forEach(t=>t.stop()); ctx.close(); } };
+  streams.forEach(s=>s.getTracks().forEach(t=>t.addEventListener("ended",()=>{ if(listening) stopListening(); })));
+  return { stop(){ unsubscribe(); cancelAnimationFrame(raf); $("toggle").style.setProperty("--level",0); shell.stt.stop();
+    streams.forEach(s=>s.getTracks().forEach(t=>t.stop())); ctx.close(); } };
 }
 
 function setMicUi(on){
   const b=$("toggle"); b.classList.toggle("on",on);
   $("micIcon").innerHTML=on?ICON_STOP:ICON_MIC;
   b.title=b.ariaLabel=on?"Stop listening":"Start listening";
-  $("source").disabled=on;
+  $("source").disabled=on; $("mine").disabled=on;
 }
 function stopListening(){
   listening=false; listener?.stop(); listener=null; sendPending();

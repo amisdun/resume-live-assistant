@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('desktop', {
   platform: process.platform,
   setAlwaysOnTop: (on) => ipcRenderer.send('window:always-on-top', Boolean(on)),
   stt: {
-    start: () => ipcRenderer.invoke('stt:start'),
+    start: (options) => ipcRenderer.invoke('stt:start', options),
     stop: () => ipcRenderer.send('stt:stop'),
     sendAudio: (arrayBuffer) => ipcRenderer.send('stt:audio', arrayBuffer),
     onEvent: (callback) => {

@@ -22,12 +22,20 @@ npm run desktop
 
 Opens a compact always-on-top window (untick "Keep on top" to release it). The server runs inside the
 app on a random localhost port. Live listening streams audio to Deepgram from the Electron main process,
-so the key never reaches the page. Pick the audio source in "Listen to":
+so the key never reaches the page. Two audio pickers sit under the input bar:
 
-- **Windows:** "Call audio (system sound)" captures what you hear, so it hears the other side of a call.
-- **macOS:** Electron can't capture system audio here, so pick an input device. To hear a call, route
-  it through a virtual device such as BlackHole (a Multi-Output Device in Audio MIDI Setup lets you
-  listen at the same time) and select it. macOS asks for microphone permission the first time.
+- **Them**: the other person, i.e. the call audio. Only this becomes questions.
+  - Windows: "Call audio (system sound)" captures what you hear.
+  - macOS: Electron can't capture system audio, so install a virtual device such as
+    [BlackHole](https://github.com/ExistentialAudio/BlackHole), send the call's output to it (a
+    Multi-Output Device in Audio MIDI Setup lets you keep hearing it) and pick it here. It is picked
+    automatically when present.
+- **You**: your microphone, on a separate channel. It is never answered; when you start talking after
+  they have gone quiet, their question is sent at once instead of waiting for the pause timeout. Set it
+  to Off to send only one channel.
+
+If "Them" is a plain microphone, it hears you too and your own questions get answered (the picker's
+tooltip says so). macOS asks for microphone permission the first time.
 
 Desktop data is stored in the OS app-data folder (`~/Library/Application Support/resume-live-assistant/knowledge.json`
 on macOS), separate from the web version's `data/`.

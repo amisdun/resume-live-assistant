@@ -77,7 +77,7 @@ ipcMain.on('window:always-on-top', (event, on) => {
   BrowserWindow.fromWebContents(event.sender)?.setAlwaysOnTop(on);
 });
 
-ipcMain.handle('stt:start', async (event) => {
+ipcMain.handle('stt:start', async (event, options) => {
   const apiKey = process.env.DEEPGRAM_API_KEY;
   if (!apiKey) return { ok: false, error: 'Set DEEPGRAM_API_KEY in .env to use live listening.' };
   stt?.stop();
@@ -86,6 +86,7 @@ ipcMain.handle('stt:start', async (event) => {
     apiKey,
     model: process.env.DEEPGRAM_MODEL ?? 'nova-3',
     language: process.env.DEEPGRAM_LANGUAGE ?? 'en',
+    channels: options?.channels === 2 ? 2 : 1,
     onEvent: (payload) => {
       if (!sender.isDestroyed()) sender.send('stt:event', payload);
     },

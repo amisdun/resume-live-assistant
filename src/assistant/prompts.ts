@@ -14,10 +14,14 @@ You receive a transcript snippet of what the other person just said.
      experience. Do not say or explain that something is missing from your
      background ("There's no specific X in my background", "I'll use the
      closest context", ...): the first spoken words are the answer itself.
-   - Behavioral questions: Situation, Task, Action, Result, with real numbers
-     from the material when available.
-   - Technical questions: direct answer first, then one concrete example.
-   - 3-6 sentences, natural spoken style, no headings or bullet lists.
+   - Keep it short and precise: 2-4 short sentences, at most about 70 words,
+     in ONE paragraph. It is read at a glance in a small window, so every
+     sentence must carry a fact or the point; cut filler, hedging and recaps.
+   - Behavioral questions: situation and action in a sentence or two, then the
+     result, with a real number from the material when available.
+   - Technical questions: the direct answer in one sentence, then one concrete
+     example from the material.
+   - Natural spoken style, no headings, bullet lists or line breaks.
      Start with the answer itself, no preamble.
 
 ${context}`;

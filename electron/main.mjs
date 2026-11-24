@@ -13,6 +13,15 @@ if (!app.requestSingleInstanceLock()) app.quit();
 let win;
 let stt;
 
+/**
+ * Keep the window above every other app: the highest window level, on every desktop / Space,
+ * and over full-screen apps (a plain always-on-top window can drop behind those on macOS).
+ */
+function floatOnTop(target, on) {
+  target.setAlwaysOnTop(on, on ? 'screen-saver' : 'normal');
+  target.setVisibleOnAllWorkspaces(on, { visibleOnFullScreen: true });
+}
+
 async function createWindow() {
   // Desktop data lives in the OS app-data folder, not in the repo.
   process.env.KNOWLEDGE_FILE ??= join(app.getPath('userData'), 'knowledge.json');
@@ -54,7 +63,6 @@ async function createWindow() {
     y: workArea.y + MARGIN,
     minWidth: 360,
     minHeight: 400,
-    alwaysOnTop: true,
     title: 'Live Assistant',
     backgroundColor: '#0b0d12', // the UI defaults to dark; avoids a white flash on launch
     // Frameless: no native title bar or window buttons. The page's header is the drag area and
@@ -69,6 +77,7 @@ async function createWindow() {
   });
   win.setContentProtection(true); // on from the start; the button toggles it
   
+  floatOnTop(win, true); // pinned on top by default; the pin button toggles it
   win.webContents.on('will-navigate', (event, url) => {
     if (new URL(url).origin !== origin) event.preventDefault();
   });
@@ -91,7 +100,8 @@ async function createWindow() {
   });
 
 ipcMain.on('window:always-on-top', (event, on) => {
-  BrowserWindow.fromWebContents(event.sender)?.setAlwaysOnTop(on);
+  const target = BrowserWindow.fromWebContents(event.sender);
+  if (target) floatOnTop(target, on);
 });
 ipcMain.on('window:control', (event, action) => {
   const target = BrowserWindow.fromWebContents(event.sender);

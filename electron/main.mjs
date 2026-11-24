@@ -48,10 +48,9 @@ async function createWindow() {
     alwaysOnTop: true,
     title: 'Live Assistant',
     backgroundColor: '#0b0d12', // the UI defaults to dark; avoids a white flash on launch
-    // macOS: content runs under the title bar; the page's header is the drag area.
-    ...(process.platform === 'darwin'
-      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 17 } }
-      : {}),
+    // Frameless: no native title bar or window buttons. The page's header is the drag area and
+    // has its own minimize / maximize / close buttons (IPC 'window:control').
+    frame: false,
     webPreferences: {
       preload: join(here, 'preload.cjs'),
       contextIsolation: true,
@@ -63,6 +62,8 @@ async function createWindow() {
     if (new URL(url).origin !== origin) event.preventDefault();
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.on('maximize', () => win.webContents.send('window:maximized', true));
+  win.on('unmaximize', () => win.webContents.send('window:maximized', false));
   win.on('closed', () => {
     stt?.stop();
     stt = undefined;
@@ -75,6 +76,13 @@ async function createWindow() {
 
 ipcMain.on('window:always-on-top', (event, on) => {
   BrowserWindow.fromWebContents(event.sender)?.setAlwaysOnTop(on);
+});
+ipcMain.on('window:control', (event, action) => {
+  const target = BrowserWindow.fromWebContents(event.sender);
+  if (!target) return;
+  if (action === 'close') target.close();
+  else if (action === 'minimize') target.minimize();
+  else if (action === 'maximize') (target.isMaximized() ? target.unmaximize() : target.maximize());
 });
 
 ipcMain.handle('stt:start', async (event, options) => {

@@ -49,9 +49,10 @@ button{cursor:pointer}
 
 /* ---------- title bar ---------- */
 .titlebar{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;-webkit-app-region:drag;user-select:none}
-body.mac .titlebar{padding-left:84px;padding-top:12px}
 .titlebar button,.titlebar .pill{-webkit-app-region:no-drag}
-.brand{display:flex;align-items:center;gap:9px;font-weight:650;letter-spacing:-.01em;font-size:14.5px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:650;letter-spacing:-.01em;font-size:14.5px;white-space:nowrap;min-width:0}
+@media (max-width:470px){ .brand .name{display:none} }
+@media (max-width:400px){ #stateText{display:none} .pill{padding:0 9px} .titlebar{gap:6px} }
 .logo{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,var(--accent),var(--accent-2));
   display:grid;place-items:center;box-shadow:0 4px 14px rgba(139,147,255,.35)}
 .logo svg{width:13px;height:13px;color:#fff}
@@ -70,6 +71,13 @@ body.mac .titlebar{padding-left:84px;padding-top:12px}
 .icon-btn:hover{color:var(--text);border-color:var(--border-strong)}
 .icon-btn[aria-pressed=true]{color:var(--accent);background:var(--accent-soft);border-color:transparent}
 .icon-btn svg{width:15px;height:15px}
+/* window controls (frameless desktop window) */
+.winctl{display:none;align-items:center;gap:2px;margin-left:4px;padding-left:8px;border-left:1px solid var(--border);-webkit-app-region:no-drag}
+body.desktop .winctl{display:flex}
+.winctl button{width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted);display:grid;place-items:center;transition:.15s}
+.winctl button:hover{background:var(--surface-3);color:var(--text)}
+.winctl button.close:hover{background:#e5484d;color:#fff}
+.winctl svg{width:12px;height:12px}
 .desktop-only{display:none!important} body.desktop .desktop-only{display:inherit!important}
 body.desktop .icon-btn.desktop-only{display:grid!important}
 
@@ -191,10 +199,10 @@ body.desktop .sources{display:flex!important;align-items:center;gap:12px;min-wid
   <header class="titlebar">
     <div class="brand">
       <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 12h2M9 7v10M14 4v16M19 9v6"/></svg></div>
-      Live Assistant
+      <span class="name">Live Assistant</span>
     </div>
     <div class="spacer"></div>
-    <span class="pill" id="state" data-state="idle"><span class="dot"></span><span id="stateText">Ready</span></span>
+    <span class="pill" id="state" data-state="idle" title="Status"><span class="dot"></span><span id="stateText">Ready</span></span>
     <button class="icon-btn" id="clear" title="Clear answers" aria-label="Clear answers" disabled>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
     </button>
@@ -202,6 +210,11 @@ body.desktop .sources{display:flex!important;align-items:center;gap:12px;min-wid
     <button class="icon-btn desktop-only" id="pin" aria-pressed="true" title="Keep window on top">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg>
     </button>
+    <div class="winctl">
+      <button id="winMin" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 6h8"/></svg></button>
+      <button id="winMax" title="Maximize" aria-label="Maximize"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg></button>
+      <button id="winClose" class="close" title="Close" aria-label="Close"><svg viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+    </div>
   </header>
 
   <details class="context" id="context">
@@ -277,7 +290,7 @@ body.desktop .sources{display:flex!important;align-items:center;gap:12px;min-wid
 <script>
 const $=id=>document.getElementById(id);
 const shell=window.desktop; // Electron preload API; undefined in a normal browser
-if(shell){ document.body.classList.add("desktop"); if(shell.platform==="darwin") document.body.classList.add("mac"); }
+if(shell) document.body.classList.add("desktop");
 
 let ws, listening=false, pending="", timer=null, card=null, listener=null, hasResume=false, toastTimer=null;
 const ICON_MIC=$("micIcon").innerHTML;
@@ -606,6 +619,11 @@ $("toggle").onclick=async()=>{
 };
 
 if(shell){
+  $("winMin").onclick=()=>shell.windowControl("minimize");
+  $("winMax").onclick=()=>shell.windowControl("maximize");
+  $("winClose").onclick=()=>shell.windowControl("close");
+  document.querySelector(".titlebar").addEventListener("dblclick",e=>{ if(!e.target.closest("button,.pill")) shell.windowControl("maximize"); });
+  shell.onMaximized(m=>{ $("winMax").title=$("winMax").ariaLabel=m?"Restore":"Maximize"; });
   $("pin").onclick=e=>{ const on=e.currentTarget.getAttribute("aria-pressed")!=="true";
     e.currentTarget.setAttribute("aria-pressed",String(on)); shell.setAlwaysOnTop(on); toast(on?"Pinned on top":"Unpinned"); };
   fillSources();

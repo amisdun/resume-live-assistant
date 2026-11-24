@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desktop', {
   platform: process.platform,
   setAlwaysOnTop: (on) => ipcRenderer.send('window:always-on-top', Boolean(on)),
+  windowControl: (action) => ipcRenderer.send('window:control', action), // 'minimize' | 'maximize' | 'close'
+  onMaximized: (callback) => ipcRenderer.on('window:maximized', (_event, value) => callback(value)),
   stt: {
     start: (options) => ipcRenderer.invoke('stt:start', options),
     stop: () => ipcRenderer.send('stt:stop'),

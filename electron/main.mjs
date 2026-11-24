@@ -1,7 +1,7 @@
 // Electron shell: starts the Nest server in-process on a random localhost port and opens
 // a compact always-on-top window on it. Speech-to-text runs here (see deepgram.mjs).
 import 'dotenv/config'; // loads .env from the working directory before the server module reads it
-import { app, BrowserWindow, desktopCapturer, ipcMain, session } from 'electron';
+import { app, BrowserWindow, desktopCapturer, ipcMain, screen as displays, session } from 'electron';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDeepgramStream } from './deepgram.mjs';
@@ -40,9 +40,18 @@ async function createWindow() {
     { useSystemPicker: false },
   );
 
+  // Open in the top-right corner of the screen the mouse is on, clear of the menu bar / taskbar,
+  // so it stays out of the way of other content. Shorter on small screens.
+  const MARGIN = 16;
+  const WIDTH = 480;
+  const { workArea } = displays.getDisplayNearestPoint(displays.getCursorScreenPoint());
+  const height = Math.min(760, workArea.height - 2 * MARGIN);
+
   win = new BrowserWindow({
-    width: 480,
-    height: 760,
+    width: WIDTH,
+    height,
+    x: workArea.x + workArea.width - WIDTH - MARGIN,
+    y: workArea.y + MARGIN,
     minWidth: 360,
     minHeight: 400,
     alwaysOnTop: true,

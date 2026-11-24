@@ -1,7 +1,7 @@
 // Electron shell: starts the Nest server in-process on a random localhost port and opens
 // a compact always-on-top window on it. Speech-to-text runs here (see deepgram.mjs).
 import 'dotenv/config'; // loads .env from the working directory before the server module reads it
-import { app, BrowserWindow, desktopCapturer, ipcMain, nativeTheme, session } from 'electron';
+import { app, BrowserWindow, desktopCapturer, ipcMain, session } from 'electron';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDeepgramStream } from './deepgram.mjs';
@@ -47,7 +47,7 @@ async function createWindow() {
     minHeight: 400,
     alwaysOnTop: true,
     title: 'Live Assistant',
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0d12' : '#f4f5f9',
+    backgroundColor: '#0b0d12', // the UI defaults to dark; avoids a white flash on launch
     // macOS: content runs under the title bar; the page's header is the drag area.
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 17 } }

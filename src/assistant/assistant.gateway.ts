@@ -34,6 +34,15 @@ export class AssistantGateway implements OnGatewayDisconnect {
     this.sessions.get(client)?.abort?.abort();
   }
 
+  /** The UI cleared its answers: stop any answer in progress and forget the conversation. */
+  @SubscribeMessage('reset')
+  onReset(@ConnectedSocket() client: WebSocket) {
+    const session = this.sessions.get(client);
+    if (!session) return;
+    session.abort?.abort();
+    session.history = [];
+  }
+
   @SubscribeMessage('question')
   async onQuestion(
     @MessageBody() body: { question?: string },

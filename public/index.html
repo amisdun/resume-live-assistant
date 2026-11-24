@@ -2,9 +2,15 @@
 <html lang="en"><head><meta charset="utf-8"><title>Live Assistant</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark light">
+<script>
+// Theme before first paint (no flash). Preference: dark (default) | light | system.
+(()=>{ let pref="dark"; try{ pref=localStorage.getItem("theme")||"dark"; }catch{}
+  const sys=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";
+  document.documentElement.dataset.theme=pref==="system"?sys:pref; document.documentElement.dataset.pref=pref; })();
+</script>
 <style>
 :root{
+  color-scheme:dark;
   --bg:#0b0d12; --bg-grad:radial-gradient(1200px 600px at 10% -10%,rgba(124,140,255,.14),transparent 60%),radial-gradient(900px 500px at 110% 0%,rgba(167,139,250,.10),transparent 55%);
   --surface:#12151d; --surface-2:#181c27; --surface-3:#202536;
   --border:rgba(255,255,255,.07); --border-strong:rgba(255,255,255,.13);
@@ -16,8 +22,8 @@
   --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px rgba(0,0,0,.35);
   --radius:14px; --radius-sm:10px;
 }
-@media (prefers-color-scheme: light){
-  :root{
+:root[data-theme=light]{
+    color-scheme:light;
     --bg:#f4f5f9; --bg-grad:radial-gradient(1200px 600px at 10% -10%,rgba(99,102,241,.10),transparent 60%),radial-gradient(900px 500px at 110% 0%,rgba(168,85,247,.07),transparent 55%);
     --surface:#ffffff; --surface-2:#f7f8fb; --surface-3:#eef0f6;
     --border:rgba(15,23,42,.08); --border-strong:rgba(15,23,42,.14);
@@ -27,8 +33,9 @@
     --warn:#b7791f; --warn-soft:rgba(234,179,8,.13);
     --ok:#12a77a; --ok-soft:rgba(18,167,122,.10);
     --shadow:0 1px 2px rgba(15,23,42,.05),0 8px 24px rgba(15,23,42,.06);
-  }
 }
+.icon-btn:disabled{opacity:.4;cursor:default}
+.icon-btn:disabled:hover{color:var(--text-2);border-color:var(--border)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -181,6 +188,10 @@ textarea.field{min-height:72px;resize:vertical;width:100%}
     </div>
     <div class="spacer"></div>
     <span class="pill" id="state" data-state="idle"><span class="dot"></span><span id="stateText">Ready</span></span>
+    <button class="icon-btn" id="clear" title="Clear answers" aria-label="Clear answers" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+    </button>
+    <button class="icon-btn" id="theme" title="Theme" aria-label="Theme"></button>
     <button class="icon-btn desktop-only" id="pin" aria-pressed="true" title="Keep window on top">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg>
     </button>
@@ -347,7 +358,7 @@ function renderAnswer(c){
   c.querySelector(".a").textContent=flagged?raw.slice(NOT_IN_NOTES.length).replace(/^[\s:.-]+/,""):raw;
 }
 function newCard(question){
-  $("empty")?.remove();
+  $("empty").hidden=true; $("clear").disabled=false;
   document.querySelectorAll(".card.latest").forEach(el=>el.classList.remove("latest"));
   const c=document.createElement("article"); c.className="card latest"; c._raw="";
   c.innerHTML=`<div class="q"><b>Q</b><span></span></div><span class="badge warn" hidden>Not in your notes</span><div class="a streaming"></div>
@@ -375,6 +386,34 @@ function connect(){
   ws.onclose=()=>{ if(listening) setTimeout(connect,1000); };
   return ws;
 }
+/* Clear: removes the answers and starts a fresh conversation (server forgets the history too). */
+$("clear").onclick=()=>{
+  document.querySelectorAll("#answers .card").forEach(el=>el.remove());
+  card=null; $("empty").hidden=false; $("clear").disabled=true; idleState();
+  if(ws&&ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({event:"reset",data:{}}));
+  toast("Cleared");
+};
+
+/* Theme: dark -> light -> system */
+const THEMES={
+  dark:{next:"light",label:"Dark theme",svg:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'},
+  light:{next:"system",label:"Light theme",svg:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'},
+  system:{next:"dark",label:"System theme",svg:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'},
+};
+const systemQuery=matchMedia("(prefers-color-scheme: light)");
+function applyTheme(pref){
+  const root=document.documentElement; root.dataset.pref=pref;
+  root.dataset.theme=pref==="system"?(systemQuery.matches?"light":"dark"):pref;
+  const t=THEMES[pref]; $("theme").innerHTML=icon(t.svg); $("theme").title=`${t.label} (click to change)`;
+}
+$("theme").onclick=()=>{
+  const next=THEMES[document.documentElement.dataset.pref||"dark"].next;
+  try{ localStorage.setItem("theme",next); }catch{}
+  applyTheme(next); toast(THEMES[next].label);
+};
+systemQuery.addEventListener("change",()=>{ if(document.documentElement.dataset.pref==="system") applyTheme("system"); });
+applyTheme(document.documentElement.dataset.pref||"dark");
+
 function ask(q){
   if(!hasResume){ $("context").open=true; return toast("Add your resume first",true); }
   const socket=connect();

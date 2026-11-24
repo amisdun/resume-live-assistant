@@ -1,8 +1,10 @@
 import { anthropic } from '@ai-sdk/anthropic';
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { AiModule } from '@nestjs/ai';
 import { AssistantModule } from './assistant/assistant.module.js';
 import { KnowledgeModule } from './knowledge/knowledge.module.js';
+
+const usageLog = new Logger('AiUsage');
 
 @Module({
   imports: [
@@ -16,6 +18,12 @@ import { KnowledgeModule } from './knowledge/knowledge.module.js';
         timeout: '45s',
         retry: { attempts: 2 },
         maxOutputTokens: 700,
+      },
+      onUsage: ({ label, usage, durationMs }) => {
+        usageLog.log(
+          `${label ?? 'call'}: ${usage.inputTokens} in (${usage.cachedInputTokens} cached), ` +
+            `${usage.outputTokens} out, ${durationMs} ms`,
+        );
       },
     }),
     KnowledgeModule,

@@ -138,6 +138,16 @@ textarea.field{min-height:72px;resize:vertical;width:100%}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .card .q{display:flex;gap:8px;color:var(--muted);font-size:12.5px;line-height:1.45;margin-bottom:8px}
 .card .q b{color:var(--accent);font-weight:700;font-size:11px;letter-spacing:.05em;padding-top:1px}
+/* collapsible answers */
+.card .q{cursor:default;user-select:none}
+.card .q span{flex:1;min-width:0}
+.card .fold{flex:none;width:22px;height:22px;margin:-2px -4px 0 0;border:0;border-radius:6px;background:transparent;color:var(--muted);display:grid;place-items:center;transition:.15s}
+.card .fold:hover{background:var(--surface-2);color:var(--text)}
+.card .fold svg{width:13px;height:13px;transition:transform .2s}
+.card.collapsed .fold svg{transform:rotate(-90deg)}
+.card.collapsed .q{margin-bottom:0}
+.card.collapsed .q span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.collapsed .a,.card.collapsed .foot,.card.collapsed .badge{display:none!important}
 .card .a{font-size:15.5px;line-height:1.62;color:var(--text);white-space:pre-wrap;letter-spacing:-.003em}
 .card .a.streaming::after{content:"";display:inline-block;width:7px;height:1.05em;margin-left:2px;vertical-align:-2px;border-radius:2px;background:var(--accent);animation:blink .9s steps(2) infinite}
 .card .foot{display:flex;align-items:center;gap:8px;margin-top:10px}
@@ -390,9 +400,13 @@ function newCard(question){
   $("empty").hidden=true; $("clear").disabled=false;
   document.querySelectorAll(".card.latest").forEach(el=>el.classList.remove("latest"));
   const c=document.createElement("article"); c.className="card latest"; c._raw="";
-  c.innerHTML=`<div class="q"><b>Q</b><span></span></div><span class="badge warn" hidden>Not in your notes</span><div class="a streaming"></div>
+  c.innerHTML=`<div class="q"><b>Q</b><span></span><button class="fold" title="Collapse" aria-label="Collapse answer" aria-expanded="true">${icon('<path d="M6 9l6 6 6-6"/>')}</button></div><span class="badge warn" hidden>Not in your notes</span><div class="a streaming"></div>
     <div class="foot"><span class="time"></span><span class="spacer"></span><button class="ghost copy">${icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>')}Copy</button></div>`;
   c.querySelector(".q span").textContent=question;
+  // Collapse / expand: the chevron or the question line toggles it.
+  const toggle=()=>{ const collapsed=c.classList.toggle("collapsed"); const b=c.querySelector(".fold");
+    b.setAttribute("aria-expanded",String(!collapsed)); b.title=b.ariaLabel=collapsed?"Expand answer":"Collapse answer"; };
+  c.querySelector(".q").addEventListener("click",toggle);
   c.querySelector(".time").textContent=new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
   c.querySelector(".copy").onclick=async e=>{
     await navigator.clipboard.writeText(c.querySelector(".a").textContent);

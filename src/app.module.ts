@@ -17,7 +17,7 @@ const usageLog = new Logger('AiUsage');
       defaults: {
         timeout: '45s',
         retry: { attempts: 2 },
-        maxOutputTokens: 700,
+        maxOutputTokens: 1500, // room for longer answers; only what is written is billed
       },
       onUsage: ({ label, usage, durationMs }) => {
         usageLog.log(

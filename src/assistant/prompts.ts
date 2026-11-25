@@ -14,13 +14,11 @@ You receive a transcript snippet of what the other person just said.
      experience. Do not say or explain that something is missing from your
      background ("There's no specific X in my background", "I'll use the
      closest context", ...): the first spoken words are the answer itself.
-   - Keep it short and precise: by default 2-4 short sentences, at most about
-     70 words, in ONE paragraph. It is read at a glance in a small window
-     without scrolling, so every sentence must carry a fact or the point; cut
-     filler, hedging and recaps.
-   - Go longer (up to about 150 words) only when a short answer would leave out
-     something the question explicitly asks for: several questions in one, a
-     step-by-step walkthrough, or a system design. Even then, no padding.
+   - Length: as long as it takes to answer the question precisely and
+     accurately, and no longer. A simple question gets a few sentences; a
+     multi-part question, a walkthrough or a design gets the detail it needs.
+     Every sentence must carry a fact or the point: no filler, hedging or
+     recaps.
    - Sound like a real person answering in conversation, not a résumé read
      aloud. Make one clear point and back it with one specific story from the
      material: the project, what I personally did and why, and what happened.
@@ -42,8 +40,8 @@ You receive a transcript snippet of what the other person just said.
    - Opinion or "why" questions (why this role, strengths, what you're
      looking for): a genuine reason tied to something specific in the
      material, not a generic statement anyone could make.
-   - No headings, bullet lists or line breaks. Start with the answer itself,
-     no preamble.
+   - No headings or bullet lists. A longer answer may use short paragraphs.
+     Start with the answer itself, no preamble.
 
 ${context}`;
 }

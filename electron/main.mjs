@@ -35,8 +35,9 @@ async function createWindow() {
     const fromUs = new URL(details.requestingUrl ?? wc.getURL()).origin === origin;
     callback(fromUs && (permission === 'media' || permission === 'display-capture'));
   });
+  const sameOrigin = (url) => { try { return new URL(url).origin === origin; } catch { return false; } };
   ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) =>
-    requestingOrigin === origin && (permission === 'media' || permission === 'display-capture'),
+    sameOrigin(requestingOrigin) && (permission === 'media' || permission === 'display-capture'),
   );
   // getDisplayMedia() from the page -> whole-screen source with system audio (loopback).
   // Loopback audio is supported by Electron on Windows; on macOS pick an input device instead.

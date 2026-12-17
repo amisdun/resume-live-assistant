@@ -513,7 +513,16 @@ const pref=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k); local
 
 async function fillSources(){
   let inputs=[];
-  try{ inputs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audioinput"); }catch{}
+  const list=async()=>(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audioinput");
+  try{
+    inputs=await list();
+    // Device names (and every device but one) stay hidden until the page has used the mic once.
+    // Open it briefly so BlackHole and friends show up by name, then re-list.
+    if(!inputs.length||inputs.some(d=>!d.label)){
+      const s=await navigator.mediaDevices.getUserMedia({audio:true}); s.getTracks().forEach(t=>t.stop());
+      inputs=await list();
+    }
+  }catch{}
   const fill=(sel,extra,saved,pick)=>{
     const prev=sel.value||saved; sel.replaceChildren();
     const add=(value,label)=>{ const o=document.createElement("option"); o.value=value; o.textContent=label; sel.appendChild(o); };
